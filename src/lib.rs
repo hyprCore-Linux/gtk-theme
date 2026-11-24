@@ -2860,6 +2860,13 @@ impl RevealMenubar {
         &self.hamburger
     }
 
+    /// Ellipsis / horizontal menubar stack. Pack this when the header already
+    /// has its own left-side chrome (gtk-files Places) and should not gain a
+    /// second brand title.
+    pub fn controls(&self) -> &gtk::Stack {
+        &self.controls
+    }
+
     /// Pack the hamburger / menubar slot at the end of the header start area.
     /// Call after `header.pack_start` for open/play/nav buttons so those stay
     /// left of the reveal and do not shift when the menu toggles.
