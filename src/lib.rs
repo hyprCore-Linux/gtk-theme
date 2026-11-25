@@ -2832,6 +2832,9 @@ pub struct RevealMenubar {
     controls: gtk::Stack,
     hamburger: gtk::ToggleButton,
     menubar: gtk::PopoverMenuBar,
+    /// Header widgets that belong with the open menu (git / dual-pane switches).
+    /// Clicks on these must not count as "click elsewhere".
+    keep_open: Rc<RefCell<Vec<gtk::Widget>>>,
 }
 
 impl RevealMenubar {
@@ -2872,6 +2875,13 @@ impl RevealMenubar {
     /// left of the reveal and do not shift when the menu toggles.
     pub fn pack_controls(&self, header: &gtk::HeaderBar) {
         header.pack_start(&self.controls);
+    }
+
+    /// Clicks on `widget` or its children leave the revealed menu open.
+    pub fn keep_open_on(&self, widget: &impl IsA<gtk::Widget>) {
+        self.keep_open
+            .borrow_mut()
+            .push(widget.clone().upcast());
     }
 }
 
@@ -2995,11 +3005,17 @@ pub fn install_reveal_menubar(
     }
 
     // Click outside brand / controls / content hides the bar.
+    let keep_open: Rc<RefCell<Vec<gtk::Widget>>> = Rc::new(RefCell::new(Vec::new()));
+    // Set when this press landed on a keep-open widget, so a submenu that
+    // closes because of that press does not also fold the menu bar.
+    let press_keeps_open = Rc::new(Cell::new(false));
     {
         let hamburger = hamburger.clone();
         let controls = controls.clone();
         let title_box = title_box.clone();
         let content_label = content_label.clone();
+        let keep_open = Rc::clone(&keep_open);
+        let press_keeps_open = Rc::clone(&press_keeps_open);
         let click = gtk::GestureClick::new();
         click.set_button(1);
         click.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -3011,9 +3027,18 @@ pub fn install_reveal_menubar(
                 return;
             };
             let Some(target) = widget.pick(x, y, gtk::PickFlags::DEFAULT) else {
+                press_keeps_open.set(false);
                 hamburger.set_active(false);
                 return;
             };
+            let on_keep = keep_open.borrow().iter().any(|extra| {
+                target == *extra || target.is_ancestor(extra) || extra.is_ancestor(&target)
+            });
+            if on_keep {
+                press_keeps_open.set(true);
+                return;
+            }
+            press_keeps_open.set(false);
             if target == title_box
                 || target.is_ancestor(&title_box)
                 || title_box.is_ancestor(&target)
@@ -3035,12 +3060,14 @@ pub fn install_reveal_menubar(
     // (covers activating a command or dismissing a submenu by clicking away).
     {
         let hamburger = hamburger.clone();
+        let press_keeps_open = Rc::clone(&press_keeps_open);
         let menubar_watch = menubar.clone();
         menubar.connect_realize(move |bar| {
-            wire_menubar_popover_autohide(bar, &hamburger);
+            wire_menubar_popover_autohide(bar, &hamburger, &press_keeps_open);
             let hamburger = hamburger.clone();
+            let press_keeps_open = Rc::clone(&press_keeps_open);
             bar.connect_map(move |bar| {
-                wire_menubar_popover_autohide(bar, &hamburger);
+                wire_menubar_popover_autohide(bar, &hamburger, &press_keeps_open);
             });
             let _ = &menubar_watch;
         });
@@ -3052,10 +3079,15 @@ pub fn install_reveal_menubar(
         controls,
         hamburger,
         menubar,
+        keep_open,
     }
 }
 
-fn wire_menubar_popover_autohide(bar: &gtk::PopoverMenuBar, hamburger: &gtk::ToggleButton) {
+fn wire_menubar_popover_autohide(
+    bar: &gtk::PopoverMenuBar,
+    hamburger: &gtk::ToggleButton,
+    press_keeps_open: &Rc<Cell<bool>>,
+) {
     let mut child = bar.first_child();
     while let Some(widget) = child {
         if let Some(btn) = widget.downcast_ref::<gtk::MenuButton>() {
@@ -3068,10 +3100,15 @@ fn wire_menubar_popover_autohide(bar: &gtk::PopoverMenuBar, hamburger: &gtk::Tog
                 popover.add_css_class("gtk-reveal-hooked");
                 let hamburger = hamburger.clone();
                 let bar = bar.clone();
+                let press_keeps_open = Rc::clone(press_keeps_open);
                 popover.connect_closed(move |_| {
                     let hamburger = hamburger.clone();
                     let bar = bar.clone();
+                    let press_keeps_open = Rc::clone(&press_keeps_open);
                     glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+                        if press_keeps_open.replace(false) {
+                            return;
+                        }
                         if !hamburger.is_active() {
                             return;
                         }
