@@ -1579,6 +1579,39 @@ window.gtk-dialog box.dialog-action-area button {{
 window.gtk-dialog box.dialog-content label.dialog-detail {{
   opacity: 0.85;
 }}
+/* Alert dialogs: title sits on the window background, not a second bar,
+   and is not a selectable label (that paints a selection highlight). */
+window.gtk-dialog.dialog-alert .titlebar,
+window.gtk-dialog.dialog-alert headerbar {{
+  background: {bg};
+  background-color: {bg};
+  background-image: none;
+  border-bottom: none;
+  box-shadow: none;
+  padding: 14px 10px 0 20px;
+  min-height: 0;
+}}
+window.gtk-dialog label.dialog-title {{
+  font-size: 1.15em;
+  font-weight: 700;
+  background: none;
+  background-color: transparent;
+}}
+window.gtk-dialog button.dialog-close {{
+  background: transparent;
+  background-color: transparent;
+  background-image: none;
+  border: none;
+  box-shadow: none;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  margin-top: -4px;
+}}
+window.gtk-dialog button.dialog-close:hover {{
+  background: {hover};
+  background-color: {hover};
+}}
 dialog button label,
 messagedialog button label,
 window.gtk-dialog button label {{
@@ -1916,37 +1949,47 @@ pub fn present_buttons(
         .title("")
         .build();
     style_dialog(&win);
+    win.add_css_class("dialog-alert");
     if let Some(p) = parent {
         win.set_transient_for(Some(p));
         win.set_destroy_with_parent(true);
     }
 
-    let header = gtk::HeaderBar::new();
-    prepare_headerbar(&header);
-    // Empty title widget so HeaderBar does not mirror a window title.
-    header.set_title_widget(Some(&gtk::Label::new(None)));
-    win.set_titlebar(Some(&header));
+    let title_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    let title_label = gtk::Label::new(Some(title));
+    title_label.add_css_class("dialog-title");
+    title_label.set_wrap(true);
+    title_label.set_xalign(0.0);
+    title_label.set_hexpand(true);
+    title_label.set_halign(gtk::Align::Start);
+    title_label.set_selectable(false);
+    title_bar.append(&title_label);
+    let close = gtk::Button::from_icon_name("window-close-symbolic");
+    close.add_css_class("flat");
+    close.add_css_class("circular");
+    close.add_css_class("dialog-close");
+    close.set_tooltip_text(Some("Close"));
+    close.set_valign(gtk::Align::Start);
+    {
+        let win = win.clone();
+        close.connect_clicked(move |_| win.close());
+    }
+    title_bar.append(&close);
+    win.set_titlebar(Some(&title_bar));
 
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     page.add_css_class("dialog-content");
     page.set_margin_start(20);
     page.set_margin_end(20);
-    page.set_margin_top(16);
+    page.set_margin_top(8);
     page.set_margin_bottom(8);
-
-    let title_label = gtk::Label::new(Some(title));
-    title_label.add_css_class("title-2");
-    title_label.set_wrap(true);
-    title_label.set_xalign(0.0);
-    title_label.set_selectable(true);
-    page.append(&title_label);
 
     if !detail.trim().is_empty() {
         let detail_label = gtk::Label::new(Some(detail));
         detail_label.add_css_class("dialog-detail");
         detail_label.set_wrap(true);
         detail_label.set_xalign(0.0);
-        detail_label.set_selectable(true);
+        detail_label.set_selectable(false);
         detail_label.set_max_width_chars(56);
         page.append(&detail_label);
     }
