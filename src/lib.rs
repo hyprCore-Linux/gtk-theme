@@ -1946,43 +1946,21 @@ pub fn present_buttons(
         .modal(true)
         .resizable(false)
         .default_width(420)
-        .title("")
+        .title(title)
         .build();
+    // Same chrome as gtk-files Rename / New Folder: header bar title, body, compact buttons.
     style_dialog(&win);
-    win.add_css_class("dialog-alert");
     if let Some(p) = parent {
         win.set_transient_for(Some(p));
         win.set_destroy_with_parent(true);
     }
 
-    let title_bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    let title_label = gtk::Label::new(Some(title));
-    title_label.add_css_class("dialog-title");
-    title_label.set_wrap(true);
-    title_label.set_xalign(0.0);
-    title_label.set_hexpand(true);
-    title_label.set_halign(gtk::Align::Start);
-    title_label.set_selectable(false);
-    title_bar.append(&title_label);
-    let close = gtk::Button::from_icon_name("window-close-symbolic");
-    close.add_css_class("flat");
-    close.add_css_class("circular");
-    close.add_css_class("dialog-close");
-    close.set_tooltip_text(Some("Close"));
-    close.set_valign(gtk::Align::Start);
-    {
-        let win = win.clone();
-        close.connect_clicked(move |_| win.close());
-    }
-    title_bar.append(&close);
-    win.set_titlebar(Some(&title_bar));
-
     let page = gtk::Box::new(gtk::Orientation::Vertical, 12);
     page.add_css_class("dialog-content");
-    page.set_margin_start(20);
-    page.set_margin_end(20);
-    page.set_margin_top(8);
-    page.set_margin_bottom(8);
+    page.set_margin_start(16);
+    page.set_margin_end(16);
+    page.set_margin_top(16);
+    page.set_margin_bottom(4);
 
     if !detail.trim().is_empty() {
         let detail_label = gtk::Label::new(Some(detail));
@@ -2000,8 +1978,8 @@ pub fn present_buttons(
     actions.set_hexpand(true);
     actions.set_margin_start(16);
     actions.set_margin_end(16);
-    actions.set_margin_top(4);
-    actions.set_margin_bottom(14);
+    actions.set_margin_top(8);
+    actions.set_margin_bottom(16);
 
     let finished = Rc::new(Cell::new(false));
     let cb = Rc::new(RefCell::new(Some(cb)));
